@@ -16,9 +16,10 @@ classifiers = [
   "Topic :: Software Development :: Testing",
   "Typing :: Typed",
 ]
-dependencies = ["pydantic>=2.7", "pytest>=8"]
+dependencies = ["pydantic>=2.7"]
 
 [project.optional-dependencies]
+pytest = ["pytest>=8"]
 openai = ["openai>=3"]
 
 [project.urls]
@@ -28,7 +29,12 @@ Repository = "https://github.com/mark-e-mansour/agent-regress"
 agent_regress = "agent_regress.pytest_plugin"
 
 [dependency-groups]
-dev = ["mypy>=1.10", "ruff>=0.6"]
+dev = [
+    "coverage>=7.6",
+    "mypy>=1.10",
+    "pytest>=8",
+    "ruff>=0.6",
+]
 
 [build-system]
 requires = ["hatchling>=1.26"]
@@ -56,3 +62,12 @@ files = ["src", "tests", "examples"]
 [[tool.mypy.overrides]]
 module = ["tests.*", "examples.*"]
 disallow_untyped_defs = false
+
+[tool.coverage.run]
+source = ["agent_regress"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+exclude_also = ["if TYPE_CHECKING:", "\\.\\.\\.$"]
