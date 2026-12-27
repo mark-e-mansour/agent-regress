@@ -49,21 +49,23 @@
         }
       },
       "response": {
-        "content": null,
+        "content": "",
         "tool_calls": [
           {
-            "id": "call_0",
+            "id": "call_vpgqqvpg",
             "name": "get_weather",
             "arguments": {
-              "city": "Lisbon"
+              "city": "Lisbon",
+              "unit": "celsius"
             },
             "raw_arguments": null
           },
           {
-            "id": "call_1",
+            "id": "call_8pzh1s3x",
             "name": "get_weather",
             "arguments": {
-              "city": "Berlin"
+              "city": "Berlin",
+              "unit": "celsius"
             },
             "raw_arguments": null
           }
@@ -89,21 +91,23 @@
           },
           {
             "role": "assistant",
-            "content": null,
+            "content": "",
             "tool_calls": [
               {
-                "id": "call_0",
+                "id": "call_vpgqqvpg",
                 "name": "get_weather",
                 "arguments": {
-                  "city": "Lisbon"
+                  "city": "Lisbon",
+                  "unit": "celsius"
                 },
                 "raw_arguments": null
               },
               {
-                "id": "call_1",
+                "id": "call_8pzh1s3x",
                 "name": "get_weather",
                 "arguments": {
-                  "city": "Berlin"
+                  "city": "Berlin",
+                  "unit": "celsius"
                 },
                 "raw_arguments": null
               }
@@ -112,15 +116,15 @@
           },
           {
             "role": "tool",
-            "content": "{\"city\": \"Lisbon\", \"country\": \"Portugal\", \"temperature\": 14.5, \"unit\": \"celsius\", \"conditions\": \"partly cloudy\", \"observed_at\": \"<date>T16:30\"}",
+            "content": "{\"city\": \"Lisbon\", \"country\": \"Portugal\", \"temperature\": 14.0, \"unit\": \"celsius\", \"conditions\": \"partly cloudy\", \"observed_at\": \"<date>T17:00\"}",
             "tool_calls": [],
-            "tool_call_id": "call_0"
+            "tool_call_id": "call_vpgqqvpg"
           },
           {
             "role": "tool",
-            "content": "{\"city\": \"Berlin\", \"country\": \"Germany\", \"temperature\": 6.2, \"unit\": \"celsius\", \"conditions\": \"overcast\", \"observed_at\": \"<date>T17:30\"}",
+            "content": "{\"city\": \"Berlin\", \"country\": \"Germany\", \"temperature\": 5.9, \"unit\": \"celsius\", \"conditions\": \"overcast\", \"observed_at\": \"<date>T18:00\"}",
             "tool_calls": [],
-            "tool_call_id": "call_1"
+            "tool_call_id": "call_8pzh1s3x"
           }
         ],
         "tools": [
@@ -154,7 +158,7 @@
         }
       },
       "response": {
-        "content": "In Lisbon it is 14.5°C with partly cloudy. In Berlin it is 6.2°C with overcast.",
+        "content": "Lisbon is warmer than Berlin right now, with temperatures at 14.0°C compared to Berlin's 5.9°C.",
         "tool_calls": [],
         "finish_reason": "stop"
       }
@@ -164,16 +168,17 @@
     {
       "name": "get_weather",
       "arguments": {
-        "city": "Lisbon"
+        "city": "Lisbon",
+        "unit": "celsius"
       },
       "after_model_call": 1,
       "result": {
         "city": "Lisbon",
         "country": "Portugal",
-        "temperature": 14.5,
+        "temperature": 14.0,
         "unit": "celsius",
         "conditions": "partly cloudy",
-        "observed_at": "<date>T16:30"
+        "observed_at": "<date>T17:00"
       },
       "error_type": null,
       "error_message": null
@@ -181,16 +186,17 @@
     {
       "name": "get_weather",
       "arguments": {
-        "city": "Berlin"
+        "city": "Berlin",
+        "unit": "celsius"
       },
       "after_model_call": 1,
       "result": {
         "city": "Berlin",
         "country": "Germany",
-        "temperature": 6.2,
+        "temperature": 5.9,
         "unit": "celsius",
         "conditions": "overcast",
-        "observed_at": "<date>T17:30"
+        "observed_at": "<date>T18:00"
       },
       "error_type": null,
       "error_message": null

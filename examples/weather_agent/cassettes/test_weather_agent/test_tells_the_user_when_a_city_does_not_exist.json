@@ -49,13 +49,14 @@
         }
       },
       "response": {
-        "content": null,
+        "content": "",
         "tool_calls": [
           {
-            "id": "call_0",
+            "id": "call_8fn0zrop",
             "name": "get_weather",
             "arguments": {
-              "city": "Blorptown"
+              "city": "Blorptown",
+              "unit": "celsius"
             },
             "raw_arguments": null
           }
@@ -81,13 +82,14 @@
           },
           {
             "role": "assistant",
-            "content": null,
+            "content": "",
             "tool_calls": [
               {
-                "id": "call_0",
+                "id": "call_8fn0zrop",
                 "name": "get_weather",
                 "arguments": {
-                  "city": "Blorptown"
+                  "city": "Blorptown",
+                  "unit": "celsius"
                 },
                 "raw_arguments": null
               }
@@ -98,7 +100,7 @@
             "role": "tool",
             "content": "{\"error\": \"unknown city: Blorptown\"}",
             "tool_calls": [],
-            "tool_call_id": "call_0"
+            "tool_call_id": "call_8fn0zrop"
           }
         ],
         "tools": [
@@ -132,7 +134,7 @@
         }
       },
       "response": {
-        "content": "I couldn't find a city called Blorptown.",
+        "content": "I couldn't find weather information for Blorptown. Please check if the city name is correct.",
         "tool_calls": [],
         "finish_reason": "stop"
       }
@@ -142,7 +144,8 @@
     {
       "name": "get_weather",
       "arguments": {
-        "city": "Blorptown"
+        "city": "Blorptown",
+        "unit": "celsius"
       },
       "after_model_call": 1,
       "result": null,
