@@ -63,7 +63,7 @@ Dependencies only point downward. The core (`types`, `normalize`, `client`, `tra
 
 **Alternatives.** Fuzzy matching (ignore the system prompt, match on the last user message, match by hash in any order) passes in more cases. It also hides the changes this library exists to catch. Order-independent lookup would hide an agent that calls tools in a different order.
 
-Tool runs are matched the same way: the n-th run must have the same tool name, the same arguments and the same position in the conversation (the number of model calls before it).
+Tool runs are matched almost the same way. Each run must have the same tool name, the same arguments and the same position in the conversation (the number of model calls before it). Within one position, that is between two model calls, runs are matched by name and arguments in any order. Agents often run the model's tool calls in parallel, and which thread finishes first is not behavior. The model's order of tool calls is still checked exactly, because it is part of the next recorded request. Recording saves runs in the order they started, so cassettes don't change with thread timing. An earlier version matched runs one by one in order, and every parallel agent failed replay. Recording logged runs as they finished, while replay matched them as they started.
 
 **Consequences.** Any intended change to a prompt means re-recording the affected cassettes. That cost is accepted: the diff shows what changed, and re-recording becomes a reviewed change to committed files instead of something that happens silently. Values that change on every run without meaning anything are handled by explicit normalizers (decision 14), not by loosening the matching.
 
@@ -133,9 +133,9 @@ Tool runs are matched the same way: the n-th run must have the same tool name, t
 
 ### 12. Tooling: uv, hatchling, strict typing
 
-**Decision.** uv for environments and the lock file, hatchling for builds, ruff for lint and format, mypy in strict mode, a `py.typed` marker, and CI on every supported Python version (3.10 to 3.15) plus a check that the built wheel registers the pytest plugin.
+**Decision.** uv for environments and the lock file, hatchling for builds, ruff for lint and format, mypy in strict mode, a `py.typed` marker, and CI on every supported Python version (3.10 to 3.15). CI also enforces at least 95% branch coverage, measured with `coverage run -m pytest` (pytest-cov starts too late, after the plugin has imported the package). It checks that the built wheel works without pytest and registers the plugin with the `pytest` extra. Dependabot keeps actions and dependencies current. pytest is an optional extra, not a dependency, because the core works with any test runner (decision 1).
 
-**Consequences.** Users get type hints in their editors, CI installs the exact locked versions, and packaging mistakes (such as a missing entry point) fail CI instead of showing up after a release.
+**Consequences.** Users get type hints in their editors, CI installs the exact locked versions, and packaging mistakes (such as a missing entry point, or a core module that imports pytest) fail CI instead of showing up after a release. Users who want the fixture have to install `agent-regress[pytest]`.
 
 ### 13. Record tool runs, not just model calls
 
@@ -155,7 +155,7 @@ A tool that raised during recording raises `RecordedToolError` during replay. It
 
 **Consequences.** What is ignored is visible in the test file and in review. The same mechanism handles redaction: secrets and personal data can be replaced before they reach the cassette, while the agent still gets the real values during recording.
 
-Replay depends on normalizing being idempotent: the agent sees normalized responses during replay and sends them back, and normalizing them again must change nothing. `scrub` enforces this by rejecting a replacement that its own pattern matches. Custom normalizers have to keep this property themselves.
+Replay depends on normalizing being idempotent: the agent sees normalized responses during replay and sends them back, and normalizing them again must change nothing. `scrub` checks this by applying itself to its replacement, which must come out unchanged. That allows a valid placeholder such as `"2000-01-01"` for dates, which matters when the agent parses the value: during replay it gets the placeholder, and `"<date>"` would make `date.fromisoformat` fail during replay only. Custom normalizers have to keep this property themselves.
 
 ### 15. A replay failure is raised again until the test ends
 
@@ -167,11 +167,11 @@ Replay depends on normalizing being idempotent: the agent sees normalized respon
 
 ### 16. Fail closed on credentials
 
-**Decision.** Saving a cassette scans it for common credential formats first (`SECRET_PATTERNS`). On a match nothing is written, and the error lists the JSON path and the kind of credential but never the matched text. `redact_secrets()` is the matching fix, and `check_secrets=False` turns the guard off for one cassette.
+**Decision.** Saving a cassette scans it for common credential formats first (`SECRET_PATTERNS`), and loading one for replay scans it again. When saving, a match means nothing is written. When loading, a match fails the test, which catches credentials that reached a committed cassette by a hand edit, an older version or `check_secrets=False`. In both cases the error lists the JSON path and the kind of credential but never the matched text. `redact_secrets()` is the matching fix, and `check_secrets=False` turns the guard off for one cassette.
 
 **Alternatives.** Redacting automatically would change test data without anyone noticing, and could replace values the agent's behavior depends on. A warning is easy to miss in CI output, and by then the file is written and may already be committed. Relying on documentation alone means the first leak is found after the push.
 
-**Consequences.** Accidentally recording an API key is a failed test, not a leaked credential. The patterns can't catch everything (personal data, internal URLs, unusual token formats), so SECURITY.md still asks for review of new cassettes. False positives cost one explicit opt-out. The test suite builds its fake credentials at runtime, so the repository itself doesn't trip secret scanners.
+**Consequences.** Accidentally recording an API key is a failed test, not a leaked credential, and a credential that is already committed fails CI with the advice to revoke it. The patterns can't catch everything (personal data, internal URLs, unusual token formats), so SECURITY.md still asks for review of new cassettes. False positives cost one explicit opt-out. The test suite builds its fake credentials at runtime, so the repository itself doesn't trip secret scanners.
 
 ## Extending
 

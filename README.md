@@ -40,10 +40,10 @@ agent-regress sits between your agent and the model:
 ## Install
 
 ```console
-pip install "agent-regress[openai]"   # drop [openai] if you bring your own client
+pip install "agent-regress[pytest,openai]"
 ```
 
-Requires Python 3.10 or newer. The pytest plugin registers itself on install.
+Requires Python 3.10 or newer. Both extras are optional: `pytest` adds the `agent_cassette` fixture and `--agent-record` (the plugin registers itself), and `openai` adds the OpenAI adapter. The core works with any test runner, or none.
 
 ## How it works
 
@@ -68,7 +68,7 @@ Faking only the model isn't enough. In a real agent, tools call APIs and databas
 tools = {"get_weather": client.tool(get_weather)}
 ```
 
-While recording, the wrapped tool runs and its arguments, result or exception are saved. During replay it returns the saved result without running. It fails if the agent calls a different tool, passes different arguments, or calls it at a different point in the conversation. A tool that raised while recording raises `RecordedToolError` with the same message during replay, so error handling can be tested too.
+While recording, the wrapped tool runs and its arguments, result or exception are saved. During replay it returns the saved result without running. It fails if the agent calls a different tool, passes different arguments, or calls it at a different point in the conversation. Tools may run in parallel: runs between two model calls are matched by name and arguments, in any order. A tool that raised while recording raises `RecordedToolError` with the same message during replay, so error handling can be tested too.
 
 This means the agent has to receive its tools from the caller, the same way it receives its model client.
 
@@ -78,6 +78,8 @@ During replay, model call *N* must match recorded call *N* exactly, compared as 
 
 ```text
 CassetteMismatchError: Model call #1 differs from the recording in test_looks_up_the_requested_city.json:
+
+First difference at $.messages[0].content
 
 --- recorded
 +++ current
@@ -94,7 +96,7 @@ CassetteMismatchError: Model call #1 differs from the recording in test_looks_up
 If this change is intended (new prompt, tool, model or parameters), re-record with --agent-record and review the cassette diff.
 ```
 
-The test also fails if the agent makes more model calls or tool runs than were recorded, or stops before using all of them. Extra or missing calls are exactly the regressions this library is meant to catch.
+The error starts with the JSON path of the first difference, and long diffs are cut off, because every request repeats the whole conversation. The test also fails if the agent makes more model calls or tool runs than were recorded, or stops before using all of them. Extra or missing calls are exactly the regressions this library is meant to catch.
 
 If the agent catches the error itself (a retry loop or a broad `except Exception` around tools), the client raises the same error again on the next call and when the test ends, so the real cause stays in the test report.
 
@@ -119,11 +121,13 @@ agent_cassette(
 
 A normalizer is any `str -> str` function. It applies to every string in model requests and responses and in tool arguments and results. While recording, the agent still sees the real values and only the cassette stores normalized ones. Normalizers also run on the recording during replay, so adding one later doesn't force a re-record.
 
+During replay the agent gets the normalized values. If it parses them, use a valid placeholder such as `scrub(ISO_DATE, "2000-01-01")` instead of `"<date>"`, because `date.fromisoformat("<date>")` would fail during replay only.
+
 Unlike fuzzy matching, normalizers are written in the test, so reviewers can see exactly what is ignored.
 
 ### Secrets never get saved by accident
 
-Before a cassette is written, it is scanned for common credential formats (OpenAI, Anthropic, ElevenLabs, GitHub, AWS, Google and Slack keys, JWTs, bearer tokens, private keys). If anything matches, the recording fails and nothing is saved. The error shows where, never the value:
+Before a cassette is written, it is scanned for common credential formats (OpenAI, Anthropic, ElevenLabs, GitHub, AWS, Google and Slack keys, JWTs, bearer tokens, private keys). If anything matches, the recording fails and nothing is saved. Cassettes are scanned again when they are loaded for replay, so a credential that reached a committed cassette some other way (a hand edit, `check_secrets=False`) fails CI too. The error shows where, never the value:
 
 ```text
 CassetteSecretError: Not saving test_agent.json: it would contain what looks like credentials.
@@ -231,7 +235,7 @@ The reasoning behind each design choice, and the alternatives considered, is in 
 
 ## Trade-offs and limitations
 
-- **Synchronous only.** `ModelClient.complete` is sync. Async and streaming come next.
+- **Synchronous only.** `ModelClient.complete` and wrapped tools are sync. Wrapping an async tool raises a clear error. Async and streaming come next.
 - **Partial JSON Schema support.** `tool_calls_valid()` understands `type`, `enum`, `required`, `properties`, `additionalProperties: false` and `items`. That covers typical tool schemas, not all of JSON Schema.
 - **The secret guard uses patterns.** It catches common credential formats, not personal data, internal URLs or unusual token formats. Add `scrub()` rules for those, and review new cassettes before committing them.
 - **Any request change means re-recording.** A prompt edit invalidates every cassette that used that prompt. That is the cost of strict matching.
@@ -251,11 +255,12 @@ The reasoning behind each design choice, and the alternatives considered, is in 
 ```console
 uv sync --all-extras
 uv run pytest
+uv run coverage run -m pytest && uv run coverage report   # CI requires 95%
 uv run ruff check . && uv run ruff format --check .
 uv run mypy
 ```
 
-CI runs these checks, the tests on Python 3.10 through 3.15, and a build that installs the wheel and confirms the pytest plugin registers. A separate, manually triggered workflow re-records the example cassettes with Ollama.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for what a pull request needs, and [CHANGELOG.md](CHANGELOG.md) for changes and the versioning policy. CI runs these checks, the tests on Python 3.10 through 3.15, branch coverage with a 95% minimum, and a build that checks the wheel works without pytest and registers the plugin with it. A separate, manually triggered workflow re-records the example cassettes with Ollama.
 
 ## License
 
