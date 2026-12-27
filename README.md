@@ -1,8 +1,10 @@
-# agent-regress
+# behavelock
 
-[![CI](https://github.com/mark-e-mansour/agent-regress/actions/workflows/ci.yml/badge.svg)](https://github.com/mark-e-mansour/agent-regress/actions/workflows/ci.yml)
+[![CI](https://github.com/mark-e-mansour/behavelock/actions/workflows/ci.yml/badge.svg)](https://github.com/mark-e-mansour/behavelock/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/behavelock)](https://pypi.org/project/behavelock/)
+[![Python](https://img.shields.io/pypi/pyversions/behavelock)](https://pypi.org/project/behavelock/)
 
-Regression tests for LLM agents. Record the model calls and tool runs once, replay them in CI, and assert on what the agent **did**: which tools it called, with which arguments, in what order, and how many model calls it needed.
+**A lockfile for your agent's behavior.** Regression tests for LLM agents: record the model calls and tool runs once, replay them in CI, and assert on what the agent **did**: which tools it called, with which arguments, in what order, and how many model calls it needed.
 
 ```python
 def test_looks_up_the_requested_city(agent_cassette):
@@ -30,7 +32,7 @@ $ pytest --agent-record   # calls the real model and real tools, and rewrites th
 
 Agent bugs are usually behavior bugs, not crashes. Someone edits the system prompt, renames a tool or switches the model, and the agent quietly starts calling the wrong tool, calling the right one twice, or skipping it and guessing. Unit tests around the tool functions don't catch that. Running the real model in CI is slow, costs money and gives different results from run to run.
 
-agent-regress sits between your agent and the model:
+behavelock sits between your agent and the model:
 
 1. **Record.** Run the test once against the real model and real tools. Every model request and response, and every tool run, is saved to a JSON cassette next to the test.
 2. **Replay.** In normal runs the cassette answers instead of the model and the tools, so the test is fast, free, hermetic and deterministic.
@@ -40,7 +42,7 @@ agent-regress sits between your agent and the model:
 ## Install
 
 ```console
-pip install "agent-regress[pytest,openai]"
+pip install "behavelock[pytest,openai]"
 ```
 
 Requires Python 3.10 or newer. Both extras are optional: `pytest` adds the `agent_cassette` fixture and `--agent-record` (the plugin registers itself), and `openai` adds the OpenAI adapter. The core works with any test runner, or none.
@@ -107,7 +109,7 @@ Strict matching is a deliberate choice. Fuzzy matching ("ignore the system promp
 Some values change on every run without meaning anything: today's date in the prompt, timestamps in tool results, request IDs. Normalizers rewrite them before cassettes are compared or saved:
 
 ```python
-from agent_regress import ISO_DATE, UUID, scrub
+from behavelock import ISO_DATE, UUID, scrub
 
 agent_cassette(
     real=OpenAIChatClient,
@@ -136,7 +138,7 @@ CassetteSecretError: Not saving test_agent.json: it would contain what looks lik
 Add normalize=[redact_secrets()] (or a scrub() for your format). If these are false positives, pass check_secrets=False.
 ```
 
-See [SECURITY.md](SECURITY.md) for what cassettes contain and how to record safely.
+See [SECURITY.md](https://github.com/mark-e-mansour/behavelock/blob/main/SECURITY.md) for what cassettes contain and how to record safely.
 
 ### Expectations
 
@@ -192,7 +194,7 @@ OPENAI_BASE_URL=http://localhost:11434/v1 OPENAI_API_KEY=ollama \
 ### Without pytest
 
 ```python
-from agent_regress import CassetteClient, Mode
+from behavelock import CassetteClient, Mode
 
 with CassetteClient("cassettes/smoke.json", mode=Mode.REPLAY) as client:
     run_my_agent(client)
@@ -215,9 +217,9 @@ client = ScriptedClient(
 
 ## Example
 
-[examples/weather_agent](examples/weather_agent) is a small tool-calling agent that gets live weather from the free [Open-Meteo](https://open-meteo.com) API. Its three regression tests cover a single lookup, a comparison of two cities and an unknown city, and they run as part of the test suite without network access. Its system prompt includes today's date, which the tests normalize.
+[examples/weather_agent](https://github.com/mark-e-mansour/behavelock/tree/main/examples/weather_agent) is a small tool-calling agent that gets live weather from the free [Open-Meteo](https://open-meteo.com) API. Its three regression tests cover a single lookup, a comparison of two cities and an unknown city, and they run as part of the test suite without network access. Its system prompt includes today's date, which the tests normalize.
 
-To re-record the example, run the **Record example cassettes** workflow from the Actions tab. It starts Ollama on the GitHub runner, records against the model set in [agent.py](examples/weather_agent/agent.py), replays the result, and uploads the new cassettes as an artifact to review and commit:
+To re-record the example, run the **Record example cassettes** workflow from the Actions tab. It starts Ollama on the GitHub runner, records against the model set in [agent.py](https://github.com/mark-e-mansour/behavelock/blob/main/examples/weather_agent/agent.py), replays the result, and uploads the new cassettes as an artifact to review and commit:
 
 ```console
 gh run download --name example-cassettes --dir /tmp/cassettes
@@ -231,7 +233,7 @@ OPENAI_BASE_URL=http://localhost:11434/v1 OPENAI_API_KEY=ollama \
     pytest examples --agent-record
 ```
 
-The reasoning behind each design choice, and the alternatives considered, is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The reasoning behind each design choice, and the alternatives considered, is in [docs/ARCHITECTURE.md](https://github.com/mark-e-mansour/behavelock/blob/main/docs/ARCHITECTURE.md).
 
 ## Trade-offs and limitations
 
@@ -260,8 +262,8 @@ uv run ruff check . && uv run ruff format --check .
 uv run mypy
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for what a pull request needs, and [CHANGELOG.md](CHANGELOG.md) for changes and the versioning policy. CI runs these checks, the tests on Python 3.10 through 3.15, branch coverage with a 95% minimum, and a build that checks the wheel works without pytest and registers the plugin with it. A separate, manually triggered workflow re-records the example cassettes with Ollama.
+See [CONTRIBUTING.md](https://github.com/mark-e-mansour/behavelock/blob/main/CONTRIBUTING.md) for what a pull request needs, and [CHANGELOG.md](https://github.com/mark-e-mansour/behavelock/blob/main/CHANGELOG.md) for changes and the versioning policy. CI runs these checks, the tests on Python 3.10 through 3.15, branch coverage with a 95% minimum, and a build that checks the wheel works without pytest and registers the plugin with it. A separate, manually triggered workflow re-records the example cassettes with Ollama.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/mark-e-mansour/behavelock/blob/main/LICENSE)

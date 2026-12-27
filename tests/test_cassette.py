@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from agent_regress import (
+from behavelock import (
     CassetteClient,
     CassetteError,
     CassetteExhaustedError,
@@ -18,7 +18,7 @@ from agent_regress import (
     ScriptedClient,
     UnplayedInteractionsError,
 )
-from agent_regress.cassette import CASSETTE_VERSION
+from behavelock.cassette import CASSETTE_VERSION
 
 from .helpers import request, text_response, tool_response
 

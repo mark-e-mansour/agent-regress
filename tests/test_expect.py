@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 from pydantic import BaseModel
 
-from agent_regress import (
+from behavelock import (
     AgentExpectationError,
     Expectation,
     Interaction,

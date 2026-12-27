@@ -6,7 +6,7 @@ Any change to the prompt, the tools, the model name or the parameters fails with
 behavior can never change silently. Re-recording is an explicit, reviewable step.
 
 Values that legitimately change between runs, such as dates, are handled with explicit
-normalizers (see `agent_regress.normalize`), never with hidden fuzzy matching.
+normalizers (see `behavelock.normalize`), never with hidden fuzzy matching.
 """
 
 from __future__ import annotations
@@ -200,7 +200,7 @@ class CassetteClient:
         if cassette.version not in _READABLE_VERSIONS:
             raise CassetteError(
                 f"{self.path} uses cassette format v{cassette.version}; this version of "
-                f"agent-regress reads v{min(_READABLE_VERSIONS)} to v{CASSETTE_VERSION}. "
+                f"behavelock reads v{min(_READABLE_VERSIONS)} to v{CASSETTE_VERSION}. "
                 "Re-record it."
             )
         if check_secrets:

@@ -1,0 +1,113 @@
+name: Release
+
+# Publishes to PyPI with trusted publishing: PyPI trusts this workflow, and the job gets a
+# short-lived token from GitHub. No API token is stored anywhere.
+#
+# Push a tag such as v0.1.0 on main. The package is built and checked, publishing waits for
+# approval in the "pypi" environment, and then a GitHub release is created from CHANGELOG.md.
+# Running the workflow by hand only builds and checks, which is a safe dry run.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and check
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # to check that the tag is on main
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Read the package version
+        id: version
+        run: |
+          version=$(uv run --no-project python -c "import re, pathlib; print(re.search(r'__version__ = \"(.+?)\"', pathlib.Path('src/behavelock/__init__.py').read_text()).group(1))")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Package version: $version"
+
+      - name: Check the tag matches the version and is on main
+        if: github.ref_type == 'tag'
+        run: |
+          if [ "$GITHUB_REF_NAME" != "v${{ steps.version.outputs.version }}" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match the package version ${{ steps.version.outputs.version }}."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag $GITHUB_REF_NAME points to a commit that isn't on main."
+            exit 1
+          fi
+
+      - name: Check the changelog has an entry for this version
+        if: github.ref_type == 'tag'
+        run: grep -q "^## \[${{ steps.version.outputs.version }}\]" CHANGELOG.md
+
+      - run: uv build
+      - run: uvx twine@7.0.0 check --strict dist/*
+
+      - name: Install the wheel and run the example tests against it
+        run: |
+          uv venv /tmp/release-check
+          uv pip install --python /tmp/release-check "$(ls dist/*.whl)[pytest,openai]"
+          /tmp/release-check/bin/python -c "import behavelock; assert behavelock.__version__ == '${{ steps.version.outputs.version }}'"
+          /tmp/release-check/bin/python -m pytest -q -p no:cacheprovider examples
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          retention-days: 7
+
+  pypi:
+    name: Publish to PyPI
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: pypi
+      url: https://pypi.org/project/behavelock/${{ needs.build.outputs.version }}/
+    permissions:
+      id-token: write # trusted publishing and attestations
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      # Also uploads attestations (PEP 740) that link the files to this workflow run.
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  github-release:
+    name: Create GitHub release
+    needs: [build, pypi]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - name: Extract this version's notes from CHANGELOG.md
+        run: |
+          awk -v version="${{ needs.build.outputs.version }}" '
+            $0 ~ "^## \\[" version "\\]" { found = 1; next }
+            found && (/^## \[/ || /^\[[^]]+\]: /) { exit }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          test -s notes.md
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME" dist/*
+          --title "behavelock ${{ needs.build.outputs.version }}"
+          --notes-file notes.md
+          --verify-tag

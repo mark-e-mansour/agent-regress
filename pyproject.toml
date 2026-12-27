@@ -1,18 +1,40 @@
 [project]
-name = "agent-regress"
-version = "0.1.0"
-description = "Regression tests for LLM agents: record model calls once, replay them deterministically, and assert on tool use and output."
+name = "behavelock"
+dynamic = ["version"]
+description = "Regression tests for LLM agents: record model calls and tool runs once, replay them deterministically in CI, and assert on behavior."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Mark Mansour" }]
 requires-python = ">=3.10"
-keywords = ["llm", "agents", "testing", "pytest", "regression", "evaluation"]
+keywords = [
+  "llm",
+  "agents",
+  "ai-agents",
+  "testing",
+  "pytest",
+  "regression-testing",
+  "tool-calling",
+  "cassette",
+  "record-replay",
+  "openai",
+  "ollama",
+]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Framework :: Pytest",
   "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Topic :: Software Development :: Quality Assurance",
   "Topic :: Software Development :: Testing",
   "Typing :: Typed",
 ]
@@ -23,10 +45,14 @@ pytest = ["pytest>=8"]
 openai = ["openai>=3"]
 
 [project.urls]
-Repository = "https://github.com/mark-e-mansour/agent-regress"
+Homepage = "https://github.com/mark-e-mansour/behavelock"
+Documentation = "https://github.com/mark-e-mansour/behavelock#readme"
+Changelog = "https://github.com/mark-e-mansour/behavelock/blob/main/CHANGELOG.md"
+Issues = "https://github.com/mark-e-mansour/behavelock/issues"
+Source = "https://github.com/mark-e-mansour/behavelock"
 
 [project.entry-points.pytest11]
-agent_regress = "agent_regress.pytest_plugin"
+behavelock = "behavelock.pytest_plugin"
 
 [dependency-groups]
 dev = [
@@ -39,11 +65,17 @@ dev = [
 ]
 
 [build-system]
-requires = ["hatchling>=1.26"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
+[tool.hatch.version]
+path = "src/behavelock/__init__.py"
+
 [tool.hatch.build.targets.wheel]
-packages = ["src/agent_regress"]
+packages = ["src/behavelock"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/", "tests/", "examples/", "docs/", "CHANGELOG.md", "SECURITY.md", "CONTRIBUTING.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "examples"]
@@ -66,7 +98,7 @@ module = ["tests.*", "examples.*"]
 disallow_untyped_defs = false
 
 [tool.coverage.run]
-source = ["agent_regress"]
+source = ["behavelock"]
 branch = true
 
 [tool.coverage.report]

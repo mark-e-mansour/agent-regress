@@ -8,8 +8,8 @@ from typing import Any
 import httpx2
 from openai import OpenAI
 
-from agent_regress import Message, ModelRequest, ModelResponse, ToolCall
-from agent_regress.adapters.openai import OpenAIChatClient
+from behavelock import Message, ModelRequest, ModelResponse, ToolCall
+from behavelock.adapters.openai import OpenAIChatClient
 
 from .helpers import WEATHER_TOOL
 

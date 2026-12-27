@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from agent_regress import Message, ModelRequest, ModelResponse, ToolCall, ToolSpec
+from behavelock import Message, ModelRequest, ModelResponse, ToolCall, ToolSpec
 
 WEATHER_TOOL = ToolSpec(
     name="get_weather",

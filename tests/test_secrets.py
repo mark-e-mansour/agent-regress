@@ -11,14 +11,14 @@ from pathlib import Path
 
 import pytest
 
-from agent_regress import (
+from behavelock import (
     CassetteClient,
     CassetteSecretError,
     Normalizer,
     ScriptedClient,
     redact_secrets,
 )
-from agent_regress.normalize import find_secrets
+from behavelock.normalize import find_secrets
 
 from .helpers import request, text_response
 

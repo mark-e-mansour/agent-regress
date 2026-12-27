@@ -14,7 +14,7 @@ import urllib.request
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from agent_regress import Message, ModelClient, ModelRequest, ToolSpec
+from behavelock import Message, ModelClient, ModelRequest, ToolSpec
 
 # Part of every request, like the prompt: changing it is a behavior change and needs a
 # re-record. The committed cassettes were recorded with this model through Ollama.

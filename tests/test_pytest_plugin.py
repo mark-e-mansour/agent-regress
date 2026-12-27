@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 
 TEST_FILE = """
-from agent_regress import Message, ModelRequest, ModelResponse, ScriptedClient, called_tool, check
-from agent_regress import ToolCall
+from behavelock import Message, ModelRequest, ModelResponse, ScriptedClient, called_tool, check
+from behavelock import ToolCall
 
 PROMPT = {prompt!r}
 
@@ -88,7 +88,7 @@ DATED_TOOL_TEST = """
 import datetime as dt
 import os
 
-from agent_regress import ISO_DATE, Message, ModelRequest, ModelResponse, ScriptedClient, scrub
+from behavelock import ISO_DATE, Message, ModelRequest, ModelResponse, ScriptedClient, scrub
 
 def fake_model():
     return ScriptedClient([ModelResponse(content="ok")])

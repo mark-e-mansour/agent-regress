@@ -7,8 +7,8 @@ Thanks for helping. Bug reports, fixes, new adapters and new expectations are al
 You need [uv](https://docs.astral.sh/uv/).
 
 ```console
-git clone https://github.com/mark-e-mansour/agent-regress
-cd agent-regress
+git clone https://github.com/mark-e-mansour/behavelock
+cd behavelock
 uv sync --all-extras
 ```
 
@@ -37,9 +37,20 @@ For larger changes, such as a new cassette format or a new public API, open an i
 
 ## Common changes
 
-- **A new provider adapter:** add `src/agent_regress/adapters/<provider>.py` with a class that implements `complete()`, put the SDK in an optional extra in `pyproject.toml`, and test it against the real SDK with a mocked transport, as [tests/test_openai_adapter.py](tests/test_openai_adapter.py) does. The core must not import provider SDKs.
-- **A new expectation:** add a function in [expect.py](src/agent_regress/expect.py) that returns an `Expectation`, export it from `__init__.py`, and add it to the README table.
+- **A new provider adapter:** add `src/behavelock/adapters/<provider>.py` with a class that implements `complete()`, put the SDK in an optional extra in `pyproject.toml`, and test it against the real SDK with a mocked transport, as [tests/test_openai_adapter.py](tests/test_openai_adapter.py) does. The core must not import provider SDKs.
+- **A new expectation:** add a function in [expect.py](src/behavelock/expect.py) that returns an `Expectation`, export it from `__init__.py`, and add it to the README table.
 - **Re-recording the example cassettes:** run the *Record example cassettes* workflow and commit the downloaded cassettes in a separate commit. See the README.
+
+## Releasing (maintainers)
+
+Releases are published to PyPI by the [Release workflow](.github/workflows/release.yml) with trusted publishing, so no API token is stored anywhere.
+
+1. In a pull request, set `__version__` in `src/behavelock/__init__.py`, and move the *Unreleased* entries in CHANGELOG.md under a new `## [x.y.z] - YYYY-MM-DD` heading, with a compare link at the bottom.
+2. Optional dry run: run the Release workflow by hand on your branch. It builds and checks the package without publishing.
+3. After merging, tag the merge commit on `main` and push the tag: `git tag -s vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z`.
+4. Approve the `pypi` deployment. The workflow publishes the package with attestations and creates the GitHub release from the changelog.
+
+The workflow refuses to publish if the tag doesn't match `__version__`, the tagged commit isn't on `main`, or CHANGELOG.md has no entry for the version.
 
 ## Commit messages
 

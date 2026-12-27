@@ -3,7 +3,7 @@
 Works with OpenAI and with any server that speaks the same API, such as Ollama, vLLM or
 LM Studio, by passing a configured `openai.OpenAI(base_url=..., api_key=...)`.
 
-Requires the optional dependency: `pip install "agent-regress[openai]"`.
+Requires the optional dependency: `pip install "behavelock[openai]"`.
 """
 
 from __future__ import annotations

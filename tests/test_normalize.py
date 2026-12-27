@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from agent_regress import (
+from behavelock import (
     ISO_DATE,
     UUID,
     CassetteClient,
