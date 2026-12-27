@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime as dt
 import json
 from pathlib import Path
 
@@ -12,7 +13,9 @@ from agent_regress import (
     CassetteMismatchError,
     Message,
     ModelRequest,
+    ModelResponse,
     ScriptedClient,
+    ToolCall,
     scrub,
 )
 
@@ -33,9 +36,33 @@ def test_scrub_replaces_every_match() -> None:
     assert normalizer(normalizer("2026-12-27")) == "<date>"
 
 
-def test_scrub_rejects_a_replacement_the_pattern_matches() -> None:
-    with pytest.raises(ValueError, match="matches the pattern"):
-        scrub(r"\d+", "0")
+def test_scrub_rejects_a_replacement_that_changes_when_normalized_again() -> None:
+    with pytest.raises(ValueError, match="changes it"):
+        scrub("a", "aa")
+
+
+def test_a_valid_placeholder_keeps_working_for_agents_that_parse_values(tmp_path: Path) -> None:
+    path = tmp_path / "c.json"
+    dates = [scrub(ISO_DATE, "2000-01-01")]
+
+    def agenda(day: str) -> dict[str, str]:
+        return {"weekday": dt.date.fromisoformat(day).strftime("%A")}
+
+    def agent(client: CassetteClient) -> str:
+        response = client.complete(dated_request("2026-12-27"))
+        day = response.tool_calls[0].arguments["day"]
+        return str(client.tool(agenda)(day=dt.date.fromisoformat(day).isoformat()))
+
+    call = ToolCall(id="1", name="agenda", arguments={"day": "2026-12-27"})
+    scripted = ScriptedClient([ModelResponse(tool_calls=[call])])
+    with CassetteClient(path, mode="record", inner=scripted, normalize=dates) as recorder:
+        assert agent(recorder) == "{'weekday': 'Sunday'}"
+
+    # The replayed response carries the placeholder, which the agent can still parse.
+    # The tool doesn't run during replay, so the recorded result comes back unchanged.
+    with CassetteClient(path, normalize=dates) as replay:
+        assert agent(replay) == "{'weekday': 'Sunday'}"
+        assert replay.trace.tool_runs[0].arguments == {"day": "2000-01-01"}
 
 
 def test_uuid_pattern() -> None:

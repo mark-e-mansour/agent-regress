@@ -35,14 +35,16 @@ _Model = TypeVar("_Model", bound=BaseModel)
 def scrub(pattern: str | re.Pattern[str], replacement: str = "<scrubbed>") -> Normalizer:
     """Replaces every match of `pattern` with `replacement`.
 
-    The replacement must not match the pattern itself. Normalizing an already normalized
-    value then changes nothing, which replay relies on.
+    During replay the agent sees normalized values and sends them back, so normalizing a
+    second time must change nothing. A replacement such as `"<date>"` or a fixed valid
+    value such as `"2000-01-01"` both work. Prefer a valid value when the agent parses it:
+    `date.fromisoformat("<date>")` would fail during replay.
     """
     compiled = re.compile(pattern)
-    if compiled.search(replacement):
+    if compiled.sub(replacement, replacement) != replacement:
         raise ValueError(
-            f"The replacement {replacement!r} matches the pattern {compiled.pattern!r}; "
-            "choose a replacement the pattern can't match."
+            f"Normalizing {replacement!r} again with {compiled.pattern!r} changes it, so replay "
+            "would not be stable. Choose a replacement that stays the same."
         )
 
     def normalizer(text: str) -> str:
