@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import random
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -178,3 +182,105 @@ def test_tool_runs_appear_in_the_trace_and_in_failures(tmp_path: Path) -> None:
     message = str(raised.value)
     assert "get_weather(city='Sofia') raised ValueError: unknown city" in message
     assert "     ↳ get_weather(city='Sofia') raised ValueError: unknown city" in message
+
+
+CITIES = ["Sofia", "Berlin", "Lisbon", "Madrid", "Oslo"]
+
+
+def parallel_agent(client: CassetteClient, tool: Any, cities: list[str]) -> list[Any]:
+    """Asks the model, runs one tool call per city in parallel, then asks again."""
+    client.complete(request("first"))
+    with ThreadPoolExecutor(len(cities)) as pool:
+        results = list(pool.map(lambda city: tool(city=city), cities))
+    client.complete(request(f"tool said {results}"))
+    return results
+
+
+def jittery(city: str) -> dict[str, str]:
+    time.sleep(random.random() / 100)  # finish in a random order
+    return {"city": city}
+
+
+def record_parallel(path: Path, cities: list[str]) -> None:
+    scripted = ScriptedClient([tool_response(city="x"), text_response("done")])
+    with CassetteClient(path, mode="record", inner=scripted) as client:
+        parallel_agent(client, client.tool(jittery), cities)
+
+
+def test_parallel_tool_runs_replay_in_any_order(tmp_path: Path) -> None:
+    path = tmp_path / "c.json"
+    record_parallel(path, CITIES)
+
+    for _ in range(20):
+        with CassetteClient(path) as replay:
+            results = parallel_agent(replay, replay.tool(jittery), CITIES)
+        assert results == [{"city": city} for city in CITIES]
+
+
+def test_parallel_recordings_are_saved_in_start_order(tmp_path: Path) -> None:
+    entered = {city: threading.Event() for city in CITIES}
+    release = {city: threading.Event() for city in CITIES}
+
+    def controlled(city: str) -> dict[str, str]:
+        entered[city].set()
+        release[city].wait(timeout=5)
+        return {"city": city}
+
+    scripted = ScriptedClient([tool_response(city="x"), text_response("done")])
+    with CassetteClient(tmp_path / "c.json", mode="record", inner=scripted) as client:
+        client.complete(request("first"))
+        wrapped = client.tool(controlled)
+        threads = [threading.Thread(target=wrapped, kwargs={"city": city}) for city in CITIES]
+        for city, thread in zip(CITIES, threads, strict=True):
+            thread.start()
+            assert entered[city].wait(timeout=5)  # started, in list order
+        for city in reversed(CITIES):
+            release[city].set()  # finish in reverse order
+        for thread in threads:
+            thread.join()
+        client.complete(request("second"))
+
+    assert [run.arguments["city"] for run in client.trace.tool_runs] == CITIES
+
+
+def test_a_parallel_run_with_different_arguments_still_fails(tmp_path: Path) -> None:
+    path = tmp_path / "c.json"
+    record_parallel(path, CITIES)
+
+    replay = CassetteClient(path)
+    with pytest.raises(CassetteMismatchError, match="Tool run #"):
+        parallel_agent(replay, replay.tool(jittery), [*CITIES[:-1], "Paris"])
+
+
+def test_tool_runs_still_cannot_move_to_another_step(tmp_path: Path) -> None:
+    path = tmp_path / "c.json"
+    record(path, CountingTool(result="ok"))
+
+    replay = CassetteClient(path)
+    replay.complete(request("first"))
+    replay.complete(request("tool said ok"))
+    # The recorded run was between model calls 1 and 2; now it comes after call 2.
+    with pytest.raises(CassetteMismatchError, match="after_model_call"):
+        replay.tool(CountingTool())(city="Sofia")
+
+
+def test_identical_calls_in_one_step_are_each_matched_once(tmp_path: Path) -> None:
+    path = tmp_path / "c.json"
+    record_parallel(path, ["Sofia", "Sofia"])
+
+    replay = CassetteClient(path)
+    replay.complete(request("first"))
+    wrapped = replay.tool(jittery)
+    wrapped(city="Sofia")
+    wrapped(city="Sofia")
+    with pytest.raises(CassetteExhaustedError):
+        wrapped(city="Sofia")
+
+
+def test_async_tools_are_rejected_with_a_clear_message(tmp_path: Path) -> None:
+    async def get_weather(city: str) -> dict[str, str]:
+        return {"city": city}
+
+    client = CassetteClient(tmp_path / "c.json", mode="record", inner=ScriptedClient([]))
+    with pytest.raises(TypeError, match="async tools aren't supported yet"):
+        client.tool(get_weather)

@@ -14,7 +14,9 @@ from __future__ import annotations
 import copy
 import difflib
 import functools
+import inspect
 import json
+import threading
 from collections.abc import Callable, Sequence
 from enum import Enum
 from pathlib import Path
@@ -89,15 +91,47 @@ def canonical_json(value: BaseModel | dict[str, Any]) -> str:
     return json.dumps(data, sort_keys=True, indent=2, ensure_ascii=False)
 
 
+_MAX_DIFF_LINES = 60
+_MISSING = object()
+
+
+def _first_difference(recorded: Any, current: Any, path: str = "$") -> str:
+    """JSON path of the first place where two JSON values differ, such as `$.messages[2]`."""
+    if isinstance(recorded, dict) and isinstance(current, dict):
+        for key in sorted(recorded.keys() | current.keys()):
+            if recorded.get(key, _MISSING) != current.get(key, _MISSING):
+                if key not in recorded or key not in current:
+                    return f"{path}.{key}"
+                return _first_difference(recorded[key], current[key], f"{path}.{key}")
+    if isinstance(recorded, list) and isinstance(current, list):
+        for index, (old, new) in enumerate(zip(recorded, current, strict=False)):
+            if old != new:
+                return _first_difference(old, new, f"{path}[{index}]")
+        if len(recorded) != len(current):
+            return f"{path}[{min(len(recorded), len(current))}]"
+    return path
+
+
 def _diff(recorded: str, current: str) -> str:
-    lines = difflib.unified_diff(
-        recorded.splitlines(),
-        current.splitlines(),
-        fromfile="recorded",
-        tofile="current",
-        lineterm="",
+    """A unified diff, led by the location of the first difference and capped in length.
+
+    Requests contain the whole conversation, so long runs would otherwise produce diffs
+    that bury the change that matters.
+    """
+    lines = list(
+        difflib.unified_diff(
+            recorded.splitlines(),
+            current.splitlines(),
+            fromfile="recorded",
+            tofile="current",
+            lineterm="",
+        )
     )
-    return "\n".join(lines)
+    if len(lines) > _MAX_DIFF_LINES:
+        hidden = len(lines) - _MAX_DIFF_LINES
+        lines = [*lines[:_MAX_DIFF_LINES], f"... {hidden} more diff line(s)"]
+    where = _first_difference(json.loads(recorded), json.loads(current))
+    return f"First difference at {where}\n\n" + "\n".join(lines)
 
 
 def request_diff(recorded: ModelRequest, current: ModelRequest) -> str:
@@ -143,6 +177,13 @@ class CassetteClient:
         self._recorded: list[Interaction] = []
         self._tool_runs: list[ToolRun] = []
         self._recorded_tool_runs: list[ToolRun] = []
+        self._used_tool_runs: set[int] = set()
+        # Record mode: (start order, run). Saved in start order, so cassettes don't depend on
+        # which of several parallel tools happened to finish first.
+        self._started_tool_runs: list[tuple[int, ToolRun]] = []
+        self._tool_starts = 0
+        # Agents may run tools from several threads at once.
+        self._lock = threading.RLock()
         self._failure: CassetteError | None = None
 
         if self.mode is Mode.RECORD:
@@ -161,6 +202,14 @@ class CassetteClient:
                 f"{self.path} uses cassette format v{cassette.version}; this version of "
                 f"agent-regress reads v{min(_READABLE_VERSIONS)} to v{CASSETTE_VERSION}. "
                 "Re-record it."
+            )
+        if check_secrets:
+            self._refuse_secrets(
+                cassette,
+                f"{self.path.name} contains what looks like credentials",
+                "Treat them as leaked: revoke them, then re-record with "
+                "normalize=[redact_secrets()]. If these are false positives, pass "
+                "check_secrets=False.",
             )
         self._recorded = cassette.interactions
         self._recorded_tool_runs = cassette.tool_runs
@@ -186,14 +235,18 @@ class CassetteClient:
         if self.mode is Mode.RECORD:
             assert self._inner is not None
             response = self._inner.complete(request)
-            self._played.append(
-                Interaction(
-                    request=apply_to_model(request, self._normalizers),
-                    response=apply_to_model(response, self._normalizers),
-                )
+            interaction = Interaction(
+                request=apply_to_model(request, self._normalizers),
+                response=apply_to_model(response, self._normalizers),
             )
+            with self._lock:
+                self._played.append(interaction)
             return response
 
+        with self._lock:
+            return self._replay_complete(request)
+
+    def _replay_complete(self, request: ModelRequest) -> ModelResponse:
         self._raise_earlier_failure()
         index = len(self._played)
         if index >= len(self._recorded):
@@ -230,10 +283,17 @@ class CassetteClient:
             tools = {"get_weather": client.tool(get_weather)}
 
         The wrapped tool takes keyword arguments only, as tool calls from a model do.
+        It may be called from several threads at once: runs between two model calls are
+        matched by tool name and arguments, in any order.
         Results are stored as JSON, so the tool returns the JSON form of its result
         (lists instead of tuples, for example) in both modes.
         """
         tool_name = name or fn.__name__
+        if inspect.iscoroutinefunction(fn):
+            raise TypeError(
+                f"{tool_name} is async, and async tools aren't supported yet. Wrap a "
+                "synchronous version of it, for example one that calls asyncio.run()."
+            )
 
         @functools.wraps(fn)
         def run(*args: Any, **kwargs: Any) -> Any:
@@ -248,58 +308,92 @@ class CassetteClient:
         return run
 
     def _record_tool(self, name: str, fn: Callable[..., Any], arguments: dict[str, Any]) -> Any:
-        run = {
-            "name": name,
-            "arguments": apply(_to_json(arguments, f"Arguments of {name}"), self._normalizers),
-            "after_model_call": len(self._played),
-        }
+        with self._lock:
+            start = self._tool_starts
+            self._tool_starts += 1
+            run = {
+                "name": name,
+                "arguments": apply(_to_json(arguments, f"Arguments of {name}"), self._normalizers),
+                "after_model_call": len(self._played),
+            }
+
+        def finish(tool_run: ToolRun) -> None:
+            with self._lock:
+                self._started_tool_runs.append((start, tool_run))
+                self._started_tool_runs.sort(key=lambda started: started[0])
+                self._tool_runs = [started_run for _, started_run in self._started_tool_runs]
+
         try:
-            result = _to_json(fn(**arguments), f"The result of {name}")
+            value = fn(**arguments)
+            if inspect.isawaitable(value):
+                if inspect.iscoroutine(value):
+                    value.close()
+                raise TypeError(f"{name} returned an awaitable; async tools aren't supported yet.")
+            result = _to_json(value, f"The result of {name}")
         except Exception as error:
-            self._tool_runs.append(
-                ToolRun(**run, error_type=type(error).__name__, error_message=str(error))
-            )
+            finish(ToolRun(**run, error_type=type(error).__name__, error_message=str(error)))
             raise
-        self._tool_runs.append(ToolRun(**run, result=apply(result, self._normalizers)))
+        finish(ToolRun(**run, result=apply(result, self._normalizers)))
         return result
 
     def _replay_tool(self, name: str, arguments: dict[str, Any]) -> Any:
-        self._raise_earlier_failure()
-        index = len(self._tool_runs)
-        if index >= len(self._recorded_tool_runs):
-            raise self._fail(
-                CassetteExhaustedError(
-                    f"The agent ran {name} (tool run #{index + 1}), but {self.path.name} only has "
-                    f"{len(self._recorded_tool_runs)} recorded. Its behavior changed; if that is "
-                    f"intended, {_RERECORD_HINT}"
-                )
-            )
-
-        recorded = self._recorded_tool_runs[index]
-        current = ToolRun(name=name, arguments=arguments, after_model_call=len(self._played))
-        expected = canonical_json(apply(_tool_key(recorded), self._normalizers))
-        actual = canonical_json(apply(_to_json(_tool_key(current), name), self._normalizers))
-        if expected != actual:
-            raise self._fail(
-                CassetteMismatchError(
-                    f"Tool run #{index + 1} differs from the recording in {self.path.name}:\n\n"
-                    f"{_diff(expected, actual)}\n\n"
-                    f"If this change is intended, {_RERECORD_HINT}"
-                )
-            )
-
-        self._tool_runs.append(recorded)
+        with self._lock:
+            recorded = self._match_tool_run(name, arguments)
+            self._tool_runs.append(recorded)
         if recorded.failed:
             raise RecordedToolError(
                 recorded.error_type or "Exception", recorded.error_message or ""
             )
         return copy.deepcopy(recorded.result)
 
+    def _match_tool_run(self, name: str, arguments: dict[str, Any]) -> ToolRun:
+        """Finds the recorded run for this call. Order matters between model calls only.
+
+        Tool runs between two model calls can happen in any order (agents often run them in
+        parallel), so they are matched by name and arguments. The model's own order of tool
+        calls is still checked, because it is part of the next recorded request.
+        """
+        self._raise_earlier_failure()
+        number = len(self._tool_runs) + 1
+        current = ToolRun(name=name, arguments=arguments, after_model_call=len(self._played))
+        actual = canonical_json(apply(_to_json(_tool_key(current), name), self._normalizers))
+
+        unused = [
+            (index, run)
+            for index, run in enumerate(self._recorded_tool_runs)
+            if index not in self._used_tool_runs
+        ]
+        same_step = [(i, run) for i, run in unused if run.after_model_call == len(self._played)]
+        for index, run in same_step:
+            if canonical_json(apply(_tool_key(run), self._normalizers)) == actual:
+                self._used_tool_runs.add(index)
+                return run
+
+        if not unused:
+            raise self._fail(
+                CassetteExhaustedError(
+                    f"The agent ran {name} (tool run #{number}), but {self.path.name} only has "
+                    f"{len(self._recorded_tool_runs)} recorded. Its behavior changed; if that is "
+                    f"intended, {_RERECORD_HINT}"
+                )
+            )
+
+        _, closest = (same_step or unused)[0]
+        expected = canonical_json(apply(_tool_key(closest), self._normalizers))
+        raise self._fail(
+            CassetteMismatchError(
+                f"Tool run #{number} differs from the recording in {self.path.name}:\n\n"
+                f"{_diff(expected, actual)}\n\n"
+                f"If this change is intended, {_RERECORD_HINT}"
+            )
+        )
+
     # Results
 
     @property
     def trace(self) -> Trace:
-        return Trace(tuple(self._played), tuple(self._tool_runs))
+        with self._lock:
+            return Trace(tuple(self._played), tuple(self._tool_runs))
 
     def save(self) -> None:
         if self.mode is not Mode.RECORD:
@@ -307,21 +401,21 @@ class CassetteClient:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         cassette = _CassetteFile(interactions=self._played, tool_runs=self._tool_runs)
         if self._check_secrets:
-            self._refuse_secrets(cassette)
+            self._refuse_secrets(
+                cassette,
+                f"Not saving {self.path.name}: it would contain what looks like credentials",
+                "Add normalize=[redact_secrets()] (or a scrub() for your format). If these are "
+                "false positives, pass check_secrets=False.",
+            )
         self.path.write_text(cassette.model_dump_json(indent=2) + "\n", encoding="utf-8")
 
-    def _refuse_secrets(self, cassette: _CassetteFile) -> None:
+    def _refuse_secrets(self, cassette: _CassetteFile, problem: str, advice: str) -> None:
         found = find_secrets(cassette.model_dump(mode="json"))
         if not found:
             return
         locations = "\n".join(f"  {where}: looks like a {kind}" for where, kind in found[:10])
         more = f"\n  ... and {len(found) - 10} more" if len(found) > 10 else ""
-        raise CassetteSecretError(
-            f"Not saving {self.path.name}: it would contain what looks like credentials.\n"
-            f"{locations}{more}\n\n"
-            "Add normalize=[redact_secrets()] (or a scrub() for your format). If these are "
-            "false positives, pass check_secrets=False."
-        )
+        raise CassetteSecretError(f"{problem}.\n{locations}{more}\n\n{advice}")
 
     def assert_all_played(self) -> None:
         if self.mode is not Mode.REPLAY:

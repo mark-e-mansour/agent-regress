@@ -95,3 +95,17 @@ def test_tool_results_are_checked_too(tmp_path: Path) -> None:
 
     with pytest.raises(CassetteSecretError, match=r"\$\.tool_runs\[0\]\.result\.key"):
         client.save()
+
+
+def test_a_committed_cassette_with_a_credential_fails_replay(tmp_path: Path) -> None:
+    path = tmp_path / "c.json"
+    record(path, "hello")
+    secret = FAKE["OpenAI or Anthropic API key"]
+    path.write_text(path.read_text().replace("hello", f"hello {secret}"))
+
+    with pytest.raises(CassetteSecretError, match="revoke them") as raised:
+        CassetteClient(path)
+    assert "c.json contains what looks like credentials" in str(raised.value)
+    assert secret not in str(raised.value)
+
+    CassetteClient(path, check_secrets=False)  # explicit opt-out for false positives

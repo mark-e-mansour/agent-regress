@@ -167,3 +167,36 @@ def test_save_is_only_for_record_mode(tmp_path: Path) -> None:
     record(path, text_response("hi"))
     with pytest.raises(CassetteError, match="record mode"):
         CassetteClient(path).save()
+
+
+def test_mismatch_names_the_first_difference(tmp_path: Path) -> None:
+    path = tmp_path / "c.json"
+    (sent,) = record(path, text_response("hi"))
+    changed = sent.model_copy(update={"messages": [sent.messages[0], Message.user("other")]})
+
+    with pytest.raises(
+        CassetteMismatchError, match=r"First difference at \$\.messages\[1\]\.content"
+    ):
+        CassetteClient(path).complete(changed)
+
+
+def test_a_new_message_is_reported_where_it_starts(tmp_path: Path) -> None:
+    path = tmp_path / "c.json"
+    (sent,) = record(path, text_response("hi"))
+    longer = sent.model_copy(update={"messages": [*sent.messages, Message.user("one more")]})
+
+    with pytest.raises(CassetteMismatchError, match=r"First difference at \$\.messages\[2\]"):
+        CassetteClient(path).complete(longer)
+
+
+def test_long_diffs_are_capped(tmp_path: Path) -> None:
+    path = tmp_path / "c.json"
+    (sent,) = record(path, text_response("hi"))
+    many = [Message.user(f"line {i}") for i in range(100)]
+    changed = sent.model_copy(update={"messages": many})
+
+    with pytest.raises(CassetteMismatchError) as raised:
+        CassetteClient(path).complete(changed)
+    message = str(raised.value)
+    assert "more diff line(s)" in message
+    assert message.count("\n") < 80
