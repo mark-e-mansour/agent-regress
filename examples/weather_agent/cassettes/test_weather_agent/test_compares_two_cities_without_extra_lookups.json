@@ -1,0 +1,199 @@
+{
+  "version": 2,
+  "interactions": [
+    {
+      "request": {
+        "model": "qwen3:8b",
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are a weather assistant. Today is <date>. Use the get_weather tool for every city the user asks about, then answer in one short sentence per city. If a tool returns an error, tell the user you couldn't find that city.",
+            "tool_calls": [],
+            "tool_call_id": null
+          },
+          {
+            "role": "user",
+            "content": "Is it warmer in Lisbon or Berlin right now?",
+            "tool_calls": [],
+            "tool_call_id": null
+          }
+        ],
+        "tools": [
+          {
+            "name": "get_weather",
+            "description": "Current weather for a city.",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "city": {
+                  "type": "string",
+                  "description": "City name, e.g. 'Sofia'"
+                },
+                "unit": {
+                  "type": "string",
+                  "enum": [
+                    "celsius",
+                    "fahrenheit"
+                  ]
+                }
+              },
+              "required": [
+                "city"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ],
+        "params": {
+          "temperature": 0
+        }
+      },
+      "response": {
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_0",
+            "name": "get_weather",
+            "arguments": {
+              "city": "Lisbon"
+            },
+            "raw_arguments": null
+          },
+          {
+            "id": "call_1",
+            "name": "get_weather",
+            "arguments": {
+              "city": "Berlin"
+            },
+            "raw_arguments": null
+          }
+        ],
+        "finish_reason": "tool_calls"
+      }
+    },
+    {
+      "request": {
+        "model": "qwen3:8b",
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are a weather assistant. Today is <date>. Use the get_weather tool for every city the user asks about, then answer in one short sentence per city. If a tool returns an error, tell the user you couldn't find that city.",
+            "tool_calls": [],
+            "tool_call_id": null
+          },
+          {
+            "role": "user",
+            "content": "Is it warmer in Lisbon or Berlin right now?",
+            "tool_calls": [],
+            "tool_call_id": null
+          },
+          {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "call_0",
+                "name": "get_weather",
+                "arguments": {
+                  "city": "Lisbon"
+                },
+                "raw_arguments": null
+              },
+              {
+                "id": "call_1",
+                "name": "get_weather",
+                "arguments": {
+                  "city": "Berlin"
+                },
+                "raw_arguments": null
+              }
+            ],
+            "tool_call_id": null
+          },
+          {
+            "role": "tool",
+            "content": "{\"city\": \"Lisbon\", \"country\": \"Portugal\", \"temperature\": 14.5, \"unit\": \"celsius\", \"conditions\": \"partly cloudy\", \"observed_at\": \"<date>T16:30\"}",
+            "tool_calls": [],
+            "tool_call_id": "call_0"
+          },
+          {
+            "role": "tool",
+            "content": "{\"city\": \"Berlin\", \"country\": \"Germany\", \"temperature\": 6.2, \"unit\": \"celsius\", \"conditions\": \"overcast\", \"observed_at\": \"<date>T17:30\"}",
+            "tool_calls": [],
+            "tool_call_id": "call_1"
+          }
+        ],
+        "tools": [
+          {
+            "name": "get_weather",
+            "description": "Current weather for a city.",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "city": {
+                  "type": "string",
+                  "description": "City name, e.g. 'Sofia'"
+                },
+                "unit": {
+                  "type": "string",
+                  "enum": [
+                    "celsius",
+                    "fahrenheit"
+                  ]
+                }
+              },
+              "required": [
+                "city"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ],
+        "params": {
+          "temperature": 0
+        }
+      },
+      "response": {
+        "content": "In Lisbon it is 14.5°C with partly cloudy. In Berlin it is 6.2°C with overcast.",
+        "tool_calls": [],
+        "finish_reason": "stop"
+      }
+    }
+  ],
+  "tool_runs": [
+    {
+      "name": "get_weather",
+      "arguments": {
+        "city": "Lisbon"
+      },
+      "after_model_call": 1,
+      "result": {
+        "city": "Lisbon",
+        "country": "Portugal",
+        "temperature": 14.5,
+        "unit": "celsius",
+        "conditions": "partly cloudy",
+        "observed_at": "<date>T16:30"
+      },
+      "error_type": null,
+      "error_message": null
+    },
+    {
+      "name": "get_weather",
+      "arguments": {
+        "city": "Berlin"
+      },
+      "after_model_call": 1,
+      "result": {
+        "city": "Berlin",
+        "country": "Germany",
+        "temperature": 6.2,
+        "unit": "celsius",
+        "conditions": "overcast",
+        "observed_at": "<date>T17:30"
+      },
+      "error_type": null,
+      "error_message": null
+    }
+  ]
+}

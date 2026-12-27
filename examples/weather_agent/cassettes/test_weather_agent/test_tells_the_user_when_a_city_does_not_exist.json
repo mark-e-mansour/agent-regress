@@ -1,0 +1,153 @@
+{
+  "version": 2,
+  "interactions": [
+    {
+      "request": {
+        "model": "qwen3:8b",
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are a weather assistant. Today is <date>. Use the get_weather tool for every city the user asks about, then answer in one short sentence per city. If a tool returns an error, tell the user you couldn't find that city.",
+            "tool_calls": [],
+            "tool_call_id": null
+          },
+          {
+            "role": "user",
+            "content": "What's the weather in Blorptown?",
+            "tool_calls": [],
+            "tool_call_id": null
+          }
+        ],
+        "tools": [
+          {
+            "name": "get_weather",
+            "description": "Current weather for a city.",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "city": {
+                  "type": "string",
+                  "description": "City name, e.g. 'Sofia'"
+                },
+                "unit": {
+                  "type": "string",
+                  "enum": [
+                    "celsius",
+                    "fahrenheit"
+                  ]
+                }
+              },
+              "required": [
+                "city"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ],
+        "params": {
+          "temperature": 0
+        }
+      },
+      "response": {
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_0",
+            "name": "get_weather",
+            "arguments": {
+              "city": "Blorptown"
+            },
+            "raw_arguments": null
+          }
+        ],
+        "finish_reason": "tool_calls"
+      }
+    },
+    {
+      "request": {
+        "model": "qwen3:8b",
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are a weather assistant. Today is <date>. Use the get_weather tool for every city the user asks about, then answer in one short sentence per city. If a tool returns an error, tell the user you couldn't find that city.",
+            "tool_calls": [],
+            "tool_call_id": null
+          },
+          {
+            "role": "user",
+            "content": "What's the weather in Blorptown?",
+            "tool_calls": [],
+            "tool_call_id": null
+          },
+          {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "call_0",
+                "name": "get_weather",
+                "arguments": {
+                  "city": "Blorptown"
+                },
+                "raw_arguments": null
+              }
+            ],
+            "tool_call_id": null
+          },
+          {
+            "role": "tool",
+            "content": "{\"error\": \"unknown city: Blorptown\"}",
+            "tool_calls": [],
+            "tool_call_id": "call_0"
+          }
+        ],
+        "tools": [
+          {
+            "name": "get_weather",
+            "description": "Current weather for a city.",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "city": {
+                  "type": "string",
+                  "description": "City name, e.g. 'Sofia'"
+                },
+                "unit": {
+                  "type": "string",
+                  "enum": [
+                    "celsius",
+                    "fahrenheit"
+                  ]
+                }
+              },
+              "required": [
+                "city"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ],
+        "params": {
+          "temperature": 0
+        }
+      },
+      "response": {
+        "content": "I couldn't find a city called Blorptown.",
+        "tool_calls": [],
+        "finish_reason": "stop"
+      }
+    }
+  ],
+  "tool_runs": [
+    {
+      "name": "get_weather",
+      "arguments": {
+        "city": "Blorptown"
+      },
+      "after_model_call": 1,
+      "result": null,
+      "error_type": "ValueError",
+      "error_message": "unknown city: Blorptown"
+    }
+  ]
+}
