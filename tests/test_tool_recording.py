@@ -1,0 +1,180 @@
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from agent_regress import (
+    CassetteClient,
+    CassetteExhaustedError,
+    CassetteMismatchError,
+    RecordedToolError,
+    ScriptedClient,
+    UnplayedInteractionsError,
+    check,
+    no_tool_errors,
+)
+
+from .helpers import request, text_response, tool_response
+
+
+class CountingTool:
+    """A fake tool that counts how often it really ran."""
+
+    def __init__(self, result: Any = None, error: Exception | None = None) -> None:
+        self.calls: list[dict[str, Any]] = []
+        self.result = result
+        self.error = error
+        self.__name__ = "get_weather"
+
+    def __call__(self, **arguments: Any) -> Any:
+        self.calls.append(arguments)
+        if self.error:
+            raise self.error
+        return self.result
+
+
+def run(client: CassetteClient, tool: Any, city: str = "Sofia") -> Any:
+    """A two-step agent: ask the model, run the tool, ask again."""
+    client.complete(request("first"))
+    try:
+        result = tool(city=city)
+    except Exception as error:
+        result = {"error": str(error)}
+    client.complete(request(f"tool said {result}"))
+    return result
+
+
+def record(path: Path, tool: CountingTool, city: str = "Sofia") -> Any:
+    scripted = ScriptedClient([tool_response(city=city), text_response("done")])
+    with CassetteClient(path, mode="record", inner=scripted) as client:
+        return run(client, client.tool(tool), city)
+
+
+def test_replay_returns_the_recorded_result_without_running_the_tool(tmp_path: Path) -> None:
+    path = tmp_path / "c.json"
+    live = CountingTool(result={"temperature": -2, "observed": ("a", "b")})
+    recorded = record(path, live)
+    assert live.calls == [{"city": "Sofia"}]
+    # Results are stored as JSON, and the tool returns the JSON form in both modes.
+    assert recorded == {"temperature": -2, "observed": ["a", "b"]}
+
+    replay_tool = CountingTool(result="must not be used")
+    with CassetteClient(path) as replay:
+        assert run(replay, replay.tool(replay_tool)) == recorded
+        assert replay.trace.tool_runs[0].after_model_call == 1
+    assert replay_tool.calls == []
+
+
+def test_tool_errors_are_recorded_and_raised_again_on_replay(tmp_path: Path) -> None:
+    path = tmp_path / "c.json"
+    recorded = record(path, CountingTool(error=ValueError("unknown city")))
+    assert recorded == {"error": "unknown city"}
+
+    replay = CassetteClient(path)
+    replay.complete(request("first"))
+    with pytest.raises(RecordedToolError) as raised:
+        replay.tool(CountingTool())(city="Sofia")
+    # Same message as the original, so the agent's next prompt is identical.
+    assert str(raised.value) == "unknown city"
+    assert raised.value.error_type == "ValueError"
+
+
+def test_a_replayed_tool_error_leads_to_the_same_conversation(tmp_path: Path) -> None:
+    path = tmp_path / "c.json"
+    recorded = record(path, CountingTool(error=ValueError("unknown city")))
+
+    with CassetteClient(path) as replay:
+        assert run(replay, replay.tool(CountingTool())) == recorded
+
+
+def test_failures_swallowed_by_the_agent_are_raised_again(tmp_path: Path) -> None:
+    path = tmp_path / "c.json"
+    record(path, CountingTool(result="ok"))
+
+    replay = CassetteClient(path)
+    # `run` catches the tool mismatch like a production agent would, then calls the model.
+    with pytest.raises(CassetteMismatchError, match="Tool run #1"):
+        run(replay, replay.tool(CountingTool()), city="Berlin")
+    with pytest.raises(CassetteMismatchError, match="Tool run #1"):
+        replay.close()
+
+
+def test_changed_tool_arguments_fail_with_a_diff(tmp_path: Path) -> None:
+    path = tmp_path / "c.json"
+    record(path, CountingTool(result="ok"))
+
+    replay = CassetteClient(path)
+    with pytest.raises(CassetteMismatchError, match="Tool run #1") as raised:
+        run(replay, replay.tool(CountingTool()), city="Berlin")
+    assert '-    "city": "Sofia"' in str(raised.value)
+    assert '+    "city": "Berlin"' in str(raised.value)
+
+
+def test_tool_run_at_a_different_point_in_the_conversation_fails(tmp_path: Path) -> None:
+    path = tmp_path / "c.json"
+    record(path, CountingTool(result="ok"))
+
+    replay = CassetteClient(path)
+    wrapped = replay.tool(CountingTool())
+    with pytest.raises(CassetteMismatchError, match="after_model_call"):
+        wrapped(city="Sofia")  # before the first model call this time
+
+
+def test_extra_tool_run_fails(tmp_path: Path) -> None:
+    path = tmp_path / "c.json"
+    record(path, CountingTool(result="ok"))
+
+    replay = CassetteClient(path)
+    wrapped = replay.tool(CountingTool())
+    run(replay, wrapped)
+    with pytest.raises(CassetteExhaustedError, match="tool run #2"):
+        wrapped(city="Sofia")
+
+
+def test_skipped_tool_run_fails_on_close(tmp_path: Path) -> None:
+    path = tmp_path / "c.json"
+    record(path, CountingTool(result="ok"))
+
+    replay = CassetteClient(path)
+    replay.complete(request("first"))
+    replay.complete(request("tool said ok"))
+    with pytest.raises(UnplayedInteractionsError, match="tool runs"):
+        replay.close()
+
+
+def test_recorded_tools_take_keyword_arguments_only(tmp_path: Path) -> None:
+    client = CassetteClient(tmp_path / "c.json", mode="record", inner=ScriptedClient([]))
+    with pytest.raises(TypeError, match="keyword arguments only"):
+        client.tool(CountingTool())("Sofia")
+
+
+def test_unserializable_results_fail_clearly_while_recording(tmp_path: Path) -> None:
+    client = CassetteClient(tmp_path / "c.json", mode="record", inner=ScriptedClient([]))
+    with pytest.raises(TypeError, match="must be JSON-serializable"):
+        client.tool(CountingTool(result=object()))(city="Sofia")
+
+
+def test_replayed_results_are_copies(tmp_path: Path) -> None:
+    path = tmp_path / "c.json"
+    record(path, CountingTool(result={"items": [1]}))
+
+    replay = CassetteClient(path)
+    replay.complete(request("first"))
+    replay.tool(CountingTool())(city="Sofia")["items"].append(2)
+    assert replay.trace.tool_runs[0].result == {"items": [1]}
+
+
+def test_tool_runs_appear_in_the_trace_and_in_failures(tmp_path: Path) -> None:
+    path = tmp_path / "c.json"
+    record(path, CountingTool(error=ValueError("unknown city")))
+
+    with CassetteClient(path) as replay:
+        run(replay, replay.tool(CountingTool()))
+
+    with pytest.raises(AssertionError) as raised:
+        check(replay.trace, no_tool_errors())
+    message = str(raised.value)
+    assert "get_weather(city='Sofia') raised ValueError: unknown city" in message
+    assert "     ↳ get_weather(city='Sofia') raised ValueError: unknown city" in message
