@@ -1,0 +1,12 @@
+# Default owner for everything in the repository.
+* @mark-e-mansour
+
+# CI, release and repository settings.
+/.github/ @mark-e-mansour
+/pyproject.toml @mark-e-mansour
+/uv.lock @mark-e-mansour
+
+# Cassette format and public API: changes here can break users' recorded cassettes.
+/src/agent_regress/cassette.py @mark-e-mansour
+/src/agent_regress/types.py @mark-e-mansour
+/src/agent_regress/__init__.py @mark-e-mansour
