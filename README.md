@@ -213,7 +213,14 @@ client = ScriptedClient(
 
 [examples/weather_agent](examples/weather_agent) is a small tool-calling agent that gets live weather from the free [Open-Meteo](https://open-meteo.com) API. Its three regression tests cover a single lookup, a comparison of two cities and an unknown city, and they run as part of the test suite without network access. Its system prompt includes today's date, which the tests normalize.
 
-To re-record the example, run the **Record example cassettes** workflow from the Actions tab. It starts Ollama on the GitHub runner, records against the model set in [agent.py](examples/weather_agent/agent.py), replays the result, and uploads the new cassettes as an artifact to review and commit. Nothing needs to be installed locally. With Ollama on your own machine, the same thing is:
+To re-record the example, run the **Record example cassettes** workflow from the Actions tab. It starts Ollama on the GitHub runner, records against the model set in [agent.py](examples/weather_agent/agent.py), replays the result, and uploads the new cassettes as an artifact to review and commit:
+
+```console
+gh run download --name example-cassettes --dir /tmp/cassettes
+tar -xzf /tmp/cassettes/cassettes.tar.gz   # from the repository root
+```
+
+Nothing needs to be installed locally. With Ollama on your own machine, the same thing is:
 
 ```console
 OPENAI_BASE_URL=http://localhost:11434/v1 OPENAI_API_KEY=ollama \
