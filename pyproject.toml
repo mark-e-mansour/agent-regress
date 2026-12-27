@@ -30,7 +30,9 @@ agent_regress = "agent_regress.pytest_plugin"
 
 [dependency-groups]
 dev = [
-    "coverage>=7.6",
+    # Coverage runs in one CI job on 3.12. Newer coverage releases need Python 3.11, and a
+    # separate 3.10 resolution would stop Dependabot from updating it.
+    "coverage>=7.6; python_version >= '3.11'",
     "mypy>=1.10",
     "pytest>=8",
     "ruff>=0.6",
