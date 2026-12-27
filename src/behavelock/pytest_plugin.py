@@ -20,7 +20,7 @@ _REPORT_KEY = pytest.StashKey[pytest.TestReport]()
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
-    group = parser.getgroup("agent-regress")
+    group = parser.getgroup("behavelock")
     group.addoption(
         _RECORD_OPTION,
         action="store_true",
@@ -56,7 +56,7 @@ def agent_cassette(request: pytest.FixtureRequest) -> Generator[CassetteFactory,
 
     `real` is a zero-argument factory for the real model client. It is only called when
     recording, so replaying needs no API key. Pass `name=` to use several cassettes in one test,
-    and `normalize=` to scrub values such as dates (see `agent_regress.normalize`).
+    and `normalize=` to scrub values such as dates (see `behavelock.normalize`).
     Saving fails if a cassette still looks like it contains credentials, unless
     `check_secrets=False`.
     """

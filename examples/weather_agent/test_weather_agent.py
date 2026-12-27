@@ -8,7 +8,7 @@ or with Ollama running locally:
         pytest examples --agent-record
 """
 
-from agent_regress import (
+from behavelock import (
     ISO_DATE,
     called_tool,
     check,
@@ -21,7 +21,7 @@ from agent_regress import (
     tool_calls_valid,
     tool_order,
 )
-from agent_regress.adapters.openai import OpenAIChatClient
+from behavelock.adapters.openai import OpenAIChatClient
 
 from .agent import get_weather, run_agent
 

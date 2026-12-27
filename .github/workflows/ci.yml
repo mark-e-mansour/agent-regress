@@ -70,7 +70,7 @@ jobs:
         run: |
           uv venv /tmp/core
           uv pip install --python /tmp/core dist/*.whl
-          /tmp/core/bin/python -c "import agent_regress, importlib.util; assert importlib.util.find_spec('pytest') is None"
+          /tmp/core/bin/python -c "import behavelock, importlib.util; assert importlib.util.find_spec('pytest') is None"
       - name: Check the pytest plugin registers with the pytest extra
         run: |
           uv venv /tmp/with-pytest

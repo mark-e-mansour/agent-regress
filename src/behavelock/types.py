@@ -1,6 +1,6 @@
 """Provider-neutral data model for one model call: the agent's request and the model's response.
 
-Cassettes store these types, and expectations inspect them. Adapters (see `agent_regress.adapters`)
+Cassettes store these types, and expectations inspect them. Adapters (see `behavelock.adapters`)
 translate between them and a specific provider's API.
 """
 

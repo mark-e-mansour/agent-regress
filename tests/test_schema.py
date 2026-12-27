@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from agent_regress._schema import validate
+from behavelock._schema import validate
 
 SCHEMA = {
     "type": "object",

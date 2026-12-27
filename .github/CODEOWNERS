@@ -7,6 +7,6 @@
 /uv.lock @mark-e-mansour
 
 # Cassette format and public API: changes here can break users' recorded cassettes.
-/src/agent_regress/cassette.py @mark-e-mansour
-/src/agent_regress/types.py @mark-e-mansour
-/src/agent_regress/__init__.py @mark-e-mansour
+/src/behavelock/cassette.py @mark-e-mansour
+/src/behavelock/types.py @mark-e-mansour
+/src/behavelock/__init__.py @mark-e-mansour

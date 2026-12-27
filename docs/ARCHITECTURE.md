@@ -1,10 +1,10 @@
 # Architecture and design decisions
 
-This document explains how agent-regress is put together and why. Each decision lists the alternatives that were considered and what the choice costs, so a later change can revisit it with the original reasoning in view.
+This document explains how behavelock is put together and why. Each decision lists the alternatives that were considered and what the choice costs, so a later change can revisit it with the original reasoning in view.
 
 ## Overview
 
-agent-regress is a test double for the model and the tools, not for the agent. The agent under test runs unchanged. Only the client it uses to call the model, and the tool functions it is given, are replaced.
+behavelock is a test double for the model and the tools, not for the agent. The agent under test runs unchanged. Only the client it uses to call the model, and the tool functions it is given, are replaced.
 
 ```mermaid
 flowchart LR
@@ -133,9 +133,9 @@ Tool runs are matched almost the same way. Each run must have the same tool name
 
 ### 12. Tooling: uv, hatchling, strict typing
 
-**Decision.** uv for environments and the lock file, hatchling for builds, ruff for lint and format, mypy in strict mode, a `py.typed` marker, and CI on every supported Python version (3.10 to 3.15). CI also enforces at least 95% branch coverage, measured with `coverage run -m pytest` (pytest-cov starts too late, after the plugin has imported the package). It checks that the built wheel works without pytest and registers the plugin with the `pytest` extra. Dependabot keeps actions and dependencies current. pytest is an optional extra, not a dependency, because the core works with any test runner (decision 1).
+**Decision.** uv for environments and the lock file, hatchling for builds, ruff for lint and format, mypy in strict mode, a `py.typed` marker, and CI on every supported Python version (3.10 to 3.15). CI also enforces at least 95% branch coverage, measured with `coverage run -m pytest` (pytest-cov starts too late, after the plugin has imported the package). It checks that the built wheel works without pytest and registers the plugin with the `pytest` extra. Dependabot keeps actions and dependencies current, and every action is pinned to a commit SHA. Releases go to PyPI from a tag through trusted publishing, behind an approval step, with attestations, so no long-lived PyPI token exists that could leak. pytest is an optional extra, not a dependency, because the core works with any test runner (decision 1).
 
-**Consequences.** Users get type hints in their editors, CI installs the exact locked versions, and packaging mistakes (such as a missing entry point, or a core module that imports pytest) fail CI instead of showing up after a release. Users who want the fixture have to install `agent-regress[pytest]`.
+**Consequences.** Users get type hints in their editors, CI installs the exact locked versions, and packaging mistakes (such as a missing entry point, or a core module that imports pytest) fail CI instead of showing up after a release. Users who want the fixture have to install `behavelock[pytest]`.
 
 ### 13. Record tool runs, not just model calls
 

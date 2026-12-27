@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from agent_regress import Interaction, ModelResponse, ScriptedClient, ToolCall, Trace
+from behavelock import Interaction, ModelResponse, ScriptedClient, ToolCall, Trace
 
 from .helpers import request, text_response, tool_response
 

@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from agent_regress import (
+from behavelock import (
     CassetteClient,
     CassetteExhaustedError,
     CassetteMismatchError,
