@@ -24,6 +24,25 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy
 
+  coverage:
+    name: Coverage
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --all-extras --locked
+      # `coverage run` instead of pytest-cov: the pytest plugin imports the package before
+      # pytest-cov starts measuring, which would hide module-level code.
+      - run: uv run coverage run -m pytest -q
+      - run: uv run coverage report --fail-under=95
+      - name: Add the report to the job summary
+        if: always()
+        run: |
+          {
+            echo "### Coverage"
+            uv run coverage report --format=markdown
+          } >> "$GITHUB_STEP_SUMMARY"
+
   test:
     name: Tests (Python ${{ matrix.python }})
     runs-on: ubuntu-24.04
@@ -47,8 +66,13 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - uses: astral-sh/setup-uv@v10.4.2
       - run: uv build
-      - name: Check the wheel installs and the pytest plugin registers
+      - name: Check the core works without pytest
         run: |
-          uv venv /tmp/wheel-check
-          uv pip install --python /tmp/wheel-check dist/*.whl
-          /tmp/wheel-check/bin/python -m pytest --help | grep -- --agent-record
+          uv venv /tmp/core
+          uv pip install --python /tmp/core dist/*.whl
+          /tmp/core/bin/python -c "import agent_regress, importlib.util; assert importlib.util.find_spec('pytest') is None"
+      - name: Check the pytest plugin registers with the pytest extra
+        run: |
+          uv venv /tmp/with-pytest
+          uv pip install --python /tmp/with-pytest "$(ls dist/*.whl)[pytest]"
+          /tmp/with-pytest/bin/python -m pytest --help | grep -- --agent-record
