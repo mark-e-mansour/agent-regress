@@ -1,0 +1,62 @@
+name: Record example cassettes
+
+# Re-records the example cassettes against a real model, running Ollama on the GitHub runner.
+# Nothing is committed: the cassettes are uploaded as an artifact to review and commit by hand.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    name: Record with Ollama
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      ollama:
+        image: ollama/ollama:0.40.26
+        ports:
+          - 11434:11434
+        options: >-
+          --health-cmd "ollama list"
+          --health-interval 5s
+          --health-retries 20
+    env:
+      OPENAI_BASE_URL: http://localhost:11434/v1
+      OPENAI_API_KEY: ollama # Ollama ignores the key, but the OpenAI SDK requires one
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --all-extras --locked
+
+      - name: Pull the model the example agent uses
+        run: |
+          model=$(uv run python -c "from examples.weather_agent.agent import MODEL; print(MODEL)")
+          echo "Pulling $model"
+          curl --fail --silent --show-error --max-time 1200 http://localhost:11434/api/pull \
+            -d "{\"model\": \"$model\", \"stream\": false}"
+
+      - name: Record
+        run: uv run pytest examples --agent-record -v
+
+      - name: Replay the new cassettes
+        run: uv run pytest examples -v
+
+      - name: Summarize
+        if: always()
+        run: |
+          {
+            echo "### Recorded cassettes"
+            echo '```'
+            git status --short examples/
+            git diff --stat examples/
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: example-cassettes
+          path: examples/weather_agent/cassettes/
+          retention-days: 7
